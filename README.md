@@ -1,8 +1,12 @@
 # The Stainless Steel Rat
 
-**Version 0.4.0** adds a portable workbench for inverse square root, DQI and
-chemistry. An agent can inspect a KMB, find applicable rules and produce
-receipts that bind each finding to the circuit it examined. Written with AI
+**Version 0.5.0 (release candidate)** adds a task-agnostic whole-circuit
+survey (`ssr-rat survey`, [guide](docs/SURVEY.md)), queryable decision
+records, exact schedule search and shared mechanisms promoted from research
+drivers ([mechanisms](docs/MECHANISMS.md)). Version 0.4.0 added a portable
+workbench for inverse square root, DQI and chemistry. An agent can inspect a
+KMB, find applicable rules and produce receipts that bind each finding to the
+circuit it examined. Written with AI
 assistance (ChatGPT and Claude).
 
 The Stainless Steel Rat (SSR, or "the Rat") is a toolkit that lets an LLM agent rewrite

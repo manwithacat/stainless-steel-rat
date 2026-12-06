@@ -7,6 +7,7 @@ would build an unnecessarily large operation graph.
 
 ```sh
 ssr-rat doctor
+ssr-rat survey --source source.kmb --out runs/survey --inputs npz:task_inputs.npz --outcome 1
 ssr-rat tools --task dqi
 ssr-rat context --task dqi --source source.kmb --out runs/context.json
 ssr-rat width --source source.kmb --out runs/width

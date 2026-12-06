@@ -1,5 +1,11 @@
 # Working with the Rat
 
+To look at a circuit afresh, start with `ssr-rat survey --source SOURCE --out FRESH`
+([survey guide](docs/SURVEY.md)): cost by region, width, compute-once and free-wire
+censuses, each tagged static model or local prescreen. Before an exact search,
+ask `ssr-rat decisions --records ... --summary` what is already closed, and
+append an `ssr-decision/1` row afterwards ([mechanisms](docs/MECHANISMS.md)).
+
 For task-specific context and large-circuit pressure, read
 [the portable task entry](docs/TASK_ENTRY.md) and run `ssr-rat tools --task TASK`.
 Its width/product-loan censuses do not construct a joint lower-width circuit.

@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.5.0 — 6 December 2026
+
+Consolidation release: shared mechanisms move out of one-off research drivers
+into versioned, tested, task-agnostic modules, and a whole-circuit survey gives
+every task the same starting point.
+
+- Add `ssr-rat survey` (`ssr.survey`): for any KMB or `angle_k_*.kmb` family,
+  per-region static Toffoli-like counts (unguarded/guarded), Z_POW by angle
+  class, width from the interval model (static model); mean charged Toffolis,
+  compute-once census (zero-product, distinct and repeated products) and
+  free-wire census on a streaming bitset replay (local prescreen). Inputs:
+  zero, uniform, an exhaustive register range, or caller rows for quantum and
+  classical registers; zero-draw or seeded measurement histories. No task cost
+  formula is applied. [Survey guide](docs/SURVEY.md)
+- Add queryable decision records (`ssr.core.decisions`, `ssr-rat decisions`,
+  schema `ssr-decision/1`): problem hash, grammar, cut, budget, status,
+  qualifier, witness and receipt, with a reader that normalises the pre-0.5 B1
+  decision rows and a `closed` query. TIMEOUT closes nothing.
+- Promote shared research helpers with stated contracts and known-answer
+  tests: measured-history replay of edited tapes (`ssr.core.history`, from
+  `phase_history_witness`), snapshot panels and affine-plus-product fits
+  (`ssr.core.panel`, from `retimed_restore`), complete static peak cover
+  (`ssr.crosscut.peak_cover`, from `complete_peak_cover`), `tracked_remainder`
+  and `wire_columns`. Thin aliases under the old names live in `ssr.legacy`.
+  [Mechanisms](docs/MECHANISMS.md)
+- Add exact schedule search (`ssr.schedule`): span-state Dijkstra for an AND
+  network on k scratch wires with drop arms and borrowed wires, and an exact
+  quadratic phase-payment rule built from the live rows at a cut. Promoted from
+  the Claude/P pathway's OB-I6/OB-I7 searches; it reproduces their recorded
+  optima.
+- Credit R (Claude/R pathway) for the signed exact-synthesis backend
+  (`ssr.components.signed_*`: CNF, CEGAR, incremental refinement, compact
+  single-spare-slot charge bound), the finite-certificate primitives
+  (`ssr.core.finite`, `ssr.core.gf2`, `ssr.crosscut.interval_cover`) and the
+  decision-row format the new reader builds on. [Signed synthesis](docs/SIGNED_SYNTHESIS.md)
+- No public competition code or circuit bytes were imported. Validation ran
+  locally on public Apache-2.0 circuits that do not ship with the package.
+
 ## 0.4.0 — 20 November 2026
 
 - Add source-bound `tools`, `context`, `scan` and `construct` entry points.

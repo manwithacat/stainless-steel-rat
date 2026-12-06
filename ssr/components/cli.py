@@ -13,6 +13,7 @@ CAPABILITIES = {
     'reversible': 'Exact arbitrary-dirty-entry values and 128-bit phase; <=512 ops. No HMR/reset/guards.',
     'quadratic': 'Exact dense zero-phase quadratic maps; <=2048 ops/256 wires. Comparison, no synthesis.',
     'measured': 'Exact sufficient aligned-outcome instrument proof; <=512 ops/128 variables. Explicit assumptions.',
+    'signed_synthesis_api': 'Python API for bounded signed schedules on finite rows. See docs/SIGNED_SYNTHESIS.md.',
     'rewrite': 'Reversible phase folding, conjugation and cancellation; emits a proved component.',
     'phase-scan/phase-construct': 'Source-bound CCX/phase/HMR nomination, transported repayment and exact proof; optional full child.',
     'frame': 'Nominated CCX/HMR retiming across a disjoint unchanged body; optional full child.',

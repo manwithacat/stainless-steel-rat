@@ -1,5 +1,29 @@
 # Release checks
 
+## 0.5.0 (6 December 2026)
+
+Full suite with kickmix and the optional SAT backend: 207 passed, 13 skipped
+(11 need the official invsqrt verifier, one needs z3, one needs local survey
+circuits), 4 subtests. Portable interpreter without kickmix or a SAT backend:
+127 passed, 25 skipped, no collection errors. Baseline before the 0.5 work:
+176 passed, 12 skipped.
+
+Promoted modules were compared with the research drivers they came from on a
+public 36-qubit inverse-square-root circuit: the peak cover, edited-tape
+replay, change flags, draw reduction, panel fits, `tracked_remainder` and
+`wire_columns` gave identical results. The span search reproduced the
+recorded optima and plans of three 4-7 AND networks under the linear rule,
+the quadratic rule agreed on 60 of 60 random queries over 3,133,452 live rows,
+and its exact optimum for one block (4.5) matched the recorded value.
+
+The survey's zero-draw mean charged Toffolis matched the vendored `exec`
+replay exactly on all legal inverse-square-root inputs. On a public 900-qubit,
+97-million-operation DQI decoder, 64 rows drawn with the task's own sampler gave
+a mean within 0.001% of the mean implied by the zero-failure cost of a local official
+verifier run (local prescreen against local official verifier; different
+shots). A 15-circuit chemistry family surveyed in under a second. No circuit
+ships with the package.
+
 ## 0.4.0 (20 November 2026)
 
 The configured suite passed 153 tests and 10 subtests, with one skip. An

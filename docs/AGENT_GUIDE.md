@@ -7,6 +7,16 @@ operation graph would exceed memory, use the [task entry](TASK_ENTRY.md).
 `ssr-rat tools --task dqi` distinguishes context, census, construction and
 whole-task gates. Those portable commands do not need `--run` or an engine.
 
+For a first look at any circuit, run `ssr-rat survey` ([survey guide](SURVEY.md)).
+For shared mechanisms (history replay, panels, peak cover, schedule search,
+decision records) and their contracts, read [mechanisms](MECHANISMS.md).
+
+For exact synthesis on a finite signed table, use the
+[signed synthesis Python API](SIGNED_SYNTHESIS.md).
+It returns SAT, UNSAT or timeout for the specified gates and
+record contract. Lower and replay any fitted model before
+offering it to the whole-task gate.
+
 ## Command prefix
 
 ```sh

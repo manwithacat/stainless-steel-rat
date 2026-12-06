@@ -6,7 +6,8 @@ import json
 from . import chemistry, supplied
 from .source import K, sha, canonical, fingerprint, operations, profile, word_table
 
-COMMANDS = {'tools', 'context', 'scan', 'construct', 'width', 'loans', 'chemistry-relations', 'inverse-channel'}
+COMMANDS = {'tools', 'context', 'scan', 'construct', 'width', 'loans', 'chemistry-relations', 'inverse-channel',
+            'survey', 'decisions'}
 TASKS = ['invsqrt', 'dqi', 'chemistry']
 
 
@@ -45,6 +46,25 @@ def add_commands(sub):
     c.add_argument('--out', required=True, help='fresh output directory')
     c.add_argument('--chunk-ops', type=int, default=65536)
     c.add_argument('--max-intervals', type=int, default=2000000)
+    c = sub.add_parser('survey', help='task-agnostic whole-circuit survey: cost by region, width, compute-once, free wires')
+    c.add_argument('--source', required=True, help='KMB file or a directory family of angle_k_*.kmb')
+    c.add_argument('--out', required=True, help='fresh output directory')
+    c.add_argument('--inputs', default='random:256:0',
+                   help='zero[:ROWS] | random:ROWS:SEED | range:REGISTER:LO:HI | npz:PATH (register -> values)')
+    c.add_argument('--outcome', default='zero', help="'zero' (every measurement 0) or an integer seed")
+    c.add_argument('--regions', type=int, default=16, help='automatic region count (depth-0 cuts)')
+    c.add_argument('--regions-file', help='JSON list of [start, stop, name] op ranges')
+    c.add_argument('--no-products', action='store_true', help='skip the compute-once census')
+    c.add_argument('--no-width', action='store_true', help='skip the width invoice')
+    c.add_argument('--rotation-eps', type=float, help='price rotations as Toffoli equivalents at this synthesis error')
+    c = sub.add_parser('decisions', help='query exact-decision records (SAT / UNSAT / timeout)')
+    c.add_argument('--records', required=True, nargs='+', help='JSONL files of decision records')
+    c.add_argument('--status', choices=['SAT', 'UNSAT', 'TIMEOUT', 'UNKNOWN'])
+    c.add_argument('--grammar')
+    c.add_argument('--problem')
+    c.add_argument('--max-budget', type=int)
+    c.add_argument('--summary', action='store_true', help='counts per (problem, grammar, status) instead of rows')
+    c.add_argument('--out', help='optional fresh JSON file for the answer')
     c = sub.add_parser('construct', help='reprove a handle, emit a deterministic edit and optional child')
     c.add_argument('--source', required=True)
     c.add_argument('--handle', required=True)
@@ -84,6 +104,9 @@ def tools(task=None):
              purpose='reprove handle and construct source-bound candidate', stage='construction',
              evidence='rule theorem under stated interface; task gate separate'),
     ]
+    common.insert(1, dict(command='ssr-rat survey --source SOURCE --out FRESH [--inputs ...] [--outcome zero|SEED]',
+                          purpose='per-region static and replayed Toffolis, width, compute-once and free-wire censuses',
+                          stage='whole-circuit survey', evidence='static model and local prescreen; never a task gate'))
     extra = []
     if task in [None, 'dqi']:
         extra.append(dict(command='ssr-rat inverse-channel --source OLD.kmb --candidate NEW.kmb --out RECEIPT.json',
@@ -376,7 +399,64 @@ def chemistry_relations(args):
         raise
 
 
+def survey_inputs(text):
+    if text == 'zero' or text.startswith('zero:'):
+        return ('zero', int(text.split(':')[1]) if ':' in text else 1)
+    if text.startswith('random:'):
+        _, rows, seed = text.split(':')
+        return ('random', int(rows), int(seed))
+    if text.startswith('range:'):
+        _, reg, lo, hi = text.split(':')
+        return ('range', reg, int(lo), int(hi))
+    if text.startswith('npz:'):
+        import numpy as np
+        with np.load(text[4:], allow_pickle=False) as z:
+            return ('arrays', {k: z[k] for k in z.files})
+    raise ValueError('inputs must be zero[:ROWS], random:ROWS:SEED, range:REG:LO:HI or npz:PATH')
+
+
+def survey(args):
+    from ssr.survey.survey import survey as run, summary
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=False)
+    try:
+        regions = json.loads(Path(args.regions_file).read_text()) if args.regions_file else None
+        outcome = 'zero' if args.outcome == 'zero' else int(args.outcome)
+        result = run(args.source, regions=regions, region_count=args.regions, inputs=survey_inputs(args.inputs),
+                     outcome=outcome, products=not args.no_products, width=not args.no_width,
+                     rotation_eps=args.rotation_eps)
+        result['backend_sha256'] = fingerprint()
+        if args.inputs.startswith('npz:'):
+            result['inputs_sha256'] = sha(args.inputs[4:])
+        write(out/'survey.json', result)
+        text = summary(result)
+        with (out/'summary.txt').open('x') as f:
+            f.write(text + '\n')
+        return dict(schema=result['schema'], out=str(out), summary=text.splitlines()[:40])
+    except Exception as exc:
+        write(out/'failure.json', dict(status='error', error=str(exc), task_admission='NOT_RUN'))
+        raise
+
+
+def decisions(args):
+    from ssr.core import decisions as D
+    rows = D.load(args.records)
+    picked = D.query(rows, status=args.status, grammar=args.grammar, problem=args.problem, max_budget=args.max_budget)
+    result = dict(schema='ssr-decision-query/1', records=len(rows), matched=len(picked))
+    if args.summary:
+        result['summary'] = D.summary(picked)
+    else:
+        result['rows'] = [r.to_dict() for r in picked]
+    if args.out:
+        write(args.out, result)
+    return result
+
+
 def dispatch(args):
+    if args.command == 'survey':
+        return survey(args)
+    if args.command == 'decisions':
+        return decisions(args)
     if args.command == 'inverse-channel':
         from .inverse_channel import compare
         result = compare(args.source, args.candidate)
