@@ -1,6 +1,9 @@
 # The Stainless Steel Rat
 
-**Version 0.5.0 (release candidate)** adds a task-agnostic whole-circuit
+**Version 0.6.0** adds single-circuit width and rewrite investigations, along with
+a charged-pair check that can emit a proved KMB child. [Component guide](docs/COMPONENTS.md)
+
+Version 0.5.0 introduced a task-agnostic whole-circuit
 survey (`ssr-rat survey`, [guide](docs/SURVEY.md)), queryable decision
 records, exact schedule search and shared mechanisms promoted from research
 drivers ([mechanisms](docs/MECHANISMS.md)). Version 0.4.0 added a portable
@@ -18,6 +21,11 @@ the inputs and evidence each command produces. The workbench can compare two
 six-bit inverse leaves, check supplied chemistry words against their targets,
 and identify where qubits might be reused. A candidate for DQI or chemistry
 still needs the caller’s whole-circuit verifier. [Portable task guide](docs/TASK_ENTRY.md)
+
+`ssr-rat investigate width --source SOURCE --out FRESH`
+checks which width peaks a product loan could cover. `investigate quick` and
+`investigate zero-batch` can emit a source-bound child. Each command writes a short
+decision with links to the underlying evidence. [Decision workflows](docs/TASK_ENTRY.md#decisions-on-a-single-circuit)
 
 It has two parts:
 

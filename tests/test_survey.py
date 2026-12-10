@@ -52,6 +52,20 @@ def test_engine_matches_qhdl_exec_zero_draw(source):
     assert rep.zpow_rows[0] == [0, 4, 4]
 
 
+@pytest.mark.parametrize("rows", [64, 256, 257, 4096])
+def test_sparse_product_keys_distinguish_rows(tmp_path, rows):
+    # On 64-bit CPython, hash(1 << 61) == hash(1). These are different row functions.
+    src = fx.write_kmb(tmp_path / "sparse.kmb",
+                       ["CCX q0 q2 q3", "CCX q1 q2 q3", "CCX q0 q2 q3"],
+                       num_qubits=4, num_bits=0, registers=(("x", [(True, q) for q in range(3)]),))
+    values = np.full(rows, 4)
+    values[0], values[61] = 5, 6
+    r = survey_kmb(src, inputs=("arrays", {"x": values}), regions=[[0, 2, "a"], [2, 3, "b"]])
+    assert r["regions"][0]["compute_once"]["distinct"] == 2
+    co = r["totals"]["compute_once"]
+    assert (co["distinct"], co["repeats"], co["products_in_several_regions"]) == (2, 1, 1)
+
+
 def test_angle_classes(source):
     assert E.angle_classes(K.read(str(source))).tolist() == [1, 2]
 
@@ -108,6 +122,7 @@ def test_survey_cli(source, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     data = json.loads((out / "survey.json").read_text())
     assert data["schema"] == "ssr-survey/1" and (out / "summary.txt").exists()
+    assert {"ssr.survey.engine", "ssr.survey.survey"} <= data["backend_sha256"].keys()
     p = subprocess.run([sys.executable, "-m", "ssr.rat", "survey", "--source", str(source), "--out", str(out)],
                        capture_output=True, text=True, env=env)
     assert p.returncode != 0

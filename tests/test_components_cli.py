@@ -146,3 +146,37 @@ def test_disjoint_frame_checks_late_block_and_outcome_record(tmp_path):
     record = module(tmp_path/'record-read.kmb',['CCX q0 q1 q2','X q3 if b0','HMR q2 b0'])
     with pytest.raises(measured.NotEntered,match='body accesses outcome'):
         frame.certify(record,0,2)
+
+
+def test_corridor_source_bound_child_and_aligned_outcomes(tmp_path):
+    lines = ['X q7', 'CCX q1 q2 q3', 'HMR q4 b0', 'HMR q5 b0',
+             'Z_POW q6 angle128:00112233445566778899aabbccddeeff', 'CCX q2 q1 q3', 'Z q7']
+    source = module(tmp_path/'src.kmb', lines)
+    out, child = tmp_path/'result.json', tmp_path/'child.kmb'
+    args = ['corridor', '--source', str(source), '--start', '1', '--stop', '6',
+            '--out', str(out), '--emit-child', str(child)]
+    assert cli.main(args + ['--expected-sha256', '0'*64]) == 2
+    assert not out.exists() and not child.exists()
+    assert cli.main(args + ['--expected-sha256', sha(source)]) == 0
+    result = json.loads(out.read_text())
+    assert result['decision'] == 'proved'
+    assert result['proof']['outcome_mapping']['child'] == {'0': 'source-1', '1': 'source-2'}
+    expected = tmp_path/'golden.kmb'
+    E.edit_file(source, 'delete 1\ndelete 5\n', expected)
+    assert child.read_bytes() == expected.read_bytes()
+    assert result['materialization']['child_sha256'] == sha(child)
+    assert cli.main(args) == 2
+
+
+def test_corridor_inherited_guard_and_negative(tmp_path):
+    for i, (lines, start, end, status) in enumerate([
+        (['PUSH_CONDITION if b0', 'CCZ q0 q1 q2', 'CCZ q2 q1 q0', 'POP_CONDITION'], 1, 3, 'not_entered'),
+        (['CCX q0 q1 q2', 'HMR q2 b0', 'CCX q0 q1 q2'], 0, 3, 'counterexample'),
+        (['CSWAP q0 q1 q2', 'CSWAP q1 q0 q2'], 0, 2, 'ineligible'),
+    ]):
+        src = module(tmp_path/f'src{i}.kmb', lines)
+        out, child = tmp_path/f'case{i}.json', tmp_path/f'child{i}.kmb'
+        assert cli.main(['corridor', '--source', str(src), '--start', str(start), '--stop', str(end),
+                         '--out', str(out), '--emit-child', str(child)]) == 0
+        rec = json.loads(out.read_text())
+        assert rec['decision'] == status and 'edit_script' not in rec and not child.exists()

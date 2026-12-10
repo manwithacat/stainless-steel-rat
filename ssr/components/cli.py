@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import tempfile
 from pathlib import Path
 import sys
 
-from . import formal, measured, quadratic, frame, phase, phase_scan, view
+from . import formal, measured, quadratic, frame, phase, phase_scan, view, corridor
 from .common import K, sha
 
 CAPABILITIES = {
@@ -16,6 +18,7 @@ CAPABILITIES = {
     'signed_synthesis_api': 'Python API for bounded signed schedules on finite rows. See docs/SIGNED_SYNTHESIS.md.',
     'rewrite': 'Reversible phase folding, conjugation and cancellation; emits a proved component.',
     'phase-scan/phase-construct': 'Source-bound CCX/phase/HMR nomination, transported repayment and exact proof; optional full child.',
+    'corridor': 'Decide a nominated charged-pair deletion under aligned HMR outcomes; optional proved KMB child.',
     'frame': 'Nominated CCX/HMR retiming across a disjoint unchanged body; optional full child.',
     'task_admission': 'Separate. Native ssr-rat supports invsqrt; component proofs do not run DQI/chemistry task gates.',
 }
@@ -137,6 +140,51 @@ def compare(args):
                 scope='Exact local contract only; declared zero/private facts need caller validation')
 
 
+def publish_receipt(path, result):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / 'receipt.json'
+        write(staged, result)
+        os.link(staged, path)
+
+
+def corridor_decision(args, bound):
+    output = Path(args.out)
+    child = Path(args.emit_child) if args.emit_child else None
+    if child and (child.exists() or child.resolve() == output.resolve()):
+        raise ValueError('choose distinct fresh receipt and child paths')
+    source = read_program(args.source, args.start, args.stop)
+    if args.expected_sha256 and source['sha256'] != args.expected_sha256:
+        raise ValueError('source SHA mismatch')
+    result = corridor.decide(source)
+    result['backend_sha256'] = bound
+    check_sources(source)
+    if child and result['decision'] == 'proved':
+        if Path(args.source).suffix == '.json':
+            raise ValueError('full child emission requires a KMB source')
+        from .materialize import materialize
+        child.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=child.parent) as tmp:
+            staged = Path(tmp) / 'child.kmb'
+            materialization = materialize(args.source, result['edit_script'], staged)
+            check_sources(source)
+            if bound != fingerprints():
+                raise ValueError('component backend changed during proof')
+            os.link(staged, child)
+            result['materialization'] = dict(materialization, child=str(child.resolve()))
+            try:
+                publish_receipt(output, result)
+            except BaseException:
+                if child.exists() and child.samefile(staged):
+                    child.unlink()
+                raise
+        return result
+    if bound != fingerprints():
+        raise ValueError('component backend changed during proof')
+    publish_receipt(output, result)
+    return result
+
+
 def rewrite(args):
     source = read_program(args.source, args.start, args.stop)
     if args.expected_sha256 and source['sha256'] != args.expected_sha256:
@@ -225,6 +273,13 @@ def parser():
             c.add_argument('--backend', choices=['reversible', 'quadratic', 'measured'], default='reversible')
         if command == 'rewrite':
             c.add_argument('--rule', choices=['phase-fold', 'conjugate', 'cancel'], required=True)
+    c = sub.add_parser('corridor', help='decide a nominated half-open charged-pair deletion')
+    c.add_argument('--source', required=True)
+    c.add_argument('--start', type=int, required=True)
+    c.add_argument('--stop', type=int, required=True)
+    c.add_argument('--expected-sha256')
+    c.add_argument('--out', required=True, help='fresh decision JSON path')
+    c.add_argument('--emit-child', help='optional fresh KMB path, created only for a proved edit')
     c = sub.add_parser('phase-scan'); c.add_argument('--source', required=True)
     c.add_argument('--limit', type=int, default=8); c.add_argument('--out', required=True)
     c = sub.add_parser('phase-construct'); c.add_argument('--source', required=True)
@@ -246,6 +301,8 @@ def main(argv=None):
             raise ValueError('output exists; choose a fresh path')
         if args.command == 'compare':
             result = compare(args); write(args.out, result)
+        elif args.command == 'corridor':
+            result = corridor_decision(args, bound)
         elif args.command == 'inspect':
             result = read_program(args.source, args.start, args.stop)
             if args.expected_sha256 and result['sha256'] != args.expected_sha256:

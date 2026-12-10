@@ -25,6 +25,7 @@ all rows, for the compute-once census.
 """
 from __future__ import annotations
 
+import hashlib
 import random
 
 import numpy as np
@@ -39,6 +40,16 @@ CZ, CX, SWAP = 0x20, 0x21, 0x22
 CCZ, CCX, CSWAP = 0x30, 0x31, 0x32
 PUSH = 0x81
 TOFFOLI = (CCZ, CCX, CSWAP)
+
+
+# Keep small panels exact and bound retained keys for exhaustive, multi-million-row panels.
+EXACT_PRODUCT_ROWS = 256
+
+
+def product_key(product, rows):
+    if rows <= EXACT_PRODUCT_ROWS:
+        return product
+    return hashlib.sha256(product.to_bytes((product.bit_length() + 7) // 8, "little")).digest()
 
 
 def angle_classes(k):
@@ -213,7 +224,7 @@ class Replay:
                     trows[region] += m.bit_count(); tops[region] += 1
                     if products:
                         if p:
-                            plog[region].append((index, hash(p), 1))
+                            plog[region].append((index, product_key(p, self.n), 1))
                         else:
                             zprod[region] += 1
                 elif base == X:
@@ -228,7 +239,7 @@ class Replay:
                     if products:
                         p = q[a] & q[b] & q[c]
                         if p:
-                            plog[region].append((index, hash(p), 0))
+                            plog[region].append((index, product_key(p, self.n), 0))
                         else:
                             zprod[region] += 1
                 elif base == SWAP:
@@ -241,7 +252,7 @@ class Replay:
                     trows[region] += m.bit_count(); tops[region] += 1
                     if products:
                         if p:
-                            plog[region].append((index, hash(p), 2))
+                            plog[region].append((index, product_key(p, self.n), 2))
                         else:
                             zprod[region] += 1
                 elif base == R:

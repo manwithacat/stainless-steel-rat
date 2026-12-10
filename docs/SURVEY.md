@@ -68,6 +68,9 @@ a 35,000-operation circuit over 3.1 million exhaustive inputs takes a few
 seconds. The engine does not track phase; use the component and admission
 tools for equivalence.
 
-The compute-once census hashes each product bitset with Python's 64-bit
-integer hash. A collision could merge two products; at the sizes above the
-chance is negligible but nonzero.
+The compute-once census compares full product bitsets for panels up to 256 rows.
+Larger panels use a SHA-256 digest of each bitset to bound the memory per logged
+operation. The key method is recorded in `basis.product_hash`. Older surveys
+that say `Python hash` can merge different sparse products. Rerun one before
+using its distinct or repeat counts to select a region. These counts group the
+operand functions across all rows for gates active on at least one row.

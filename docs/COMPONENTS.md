@@ -80,6 +80,24 @@ ssr-components rewrite --source SOURCE.kmb --start 100 --stop 150 \
 Other supported rules are `conjugate` and `cancel`. The resulting child KMB
 is a **component**, with an interface register, not a competition submission.
 
+For a nominated pair of matching unconditional CCX, CCZ or CSWAP gates, give the zero-based half-open interval including both gates.
+
+```sh
+ssr-components corridor --source SOURCE.kmb --start 100 --stop 105 \
+  --expected-sha256 SOURCE_SHA256 --out runs/decision.json --emit-child runs/new.kmb
+```
+
+The checker constructs the deletion and aligns each retained HMR by its original position. All input qubits may be dirty and every classical record is public. Read the JSON `decision` even when the command exits successfully.
+
+| Decision | Operator action |
+| --- | --- |
+| `proved` | Use the source-index edit script or request the full binary child with `--emit-child` on the initial call. Run the whole-task gate before pricing. |
+| `counterexample` | Replay `proof.counterexample` with the named bits set and all other inputs zero. Close this deletion under the stated exact phase and outcome contract. |
+| `not_entered` | Read `reason` for a guard, dirty reset, symbolic cap or other limitation. |
+| `ineligible` | Supply a different interval. Its endpoints must describe the same charged involution. |
+
+A CLI error exits 2. Use fresh paths for both outputs. Full-child construction checks unchanged streams and register declarations. The interval limit is 512 operations. Source hashing and optional full-child emission also read the parent circuit.
+
 The phase-demand rule has a source-bound discovery and construction path:
 
 ```sh

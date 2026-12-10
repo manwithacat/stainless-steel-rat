@@ -26,7 +26,7 @@ def main():
   try:
    result=dispatch(a);print(json.dumps(result,indent=2));return 0
   except (ValueError,KeyError,TypeError,OSError,ImportError,RuntimeError) as exc:
-   if output is not None and not existed and output.is_dir() and not (output/'failure.json').exists():
+   if a.command != 'investigate' and output is not None and not existed and output.is_dir() and not (output/'failure.json').exists():
     from ssr.tasks.cli import write
     write(output/'failure.json',dict(status='error',error=str(exc),task_admission='NOT_RUN'))
    print(json.dumps({'status':'error','error':str(exc)}));return 2

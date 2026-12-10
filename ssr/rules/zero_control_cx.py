@@ -152,6 +152,17 @@ def scan(path: Path, stop: int, focus: tuple[int, int], max_events: int,
             "tier": "sound reset/last-write zero certificates; unsupported value ops forget zero"}
 
 
+CHARGED = ("CCX", "CCZ", "CSWAP")
+
+
+def scan_charged(path: Path, limit: int):
+    """Count every charged initialized-zero event and save the first limit witnesses."""
+    k = K.read(str(path))
+    end = len(k.op_types)
+    k.raw._mmap.close()
+    return scan(path, end, (0, end), limit, event_kinds=CHARGED)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("circuit", type=Path)

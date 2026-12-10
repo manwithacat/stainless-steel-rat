@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0 — 10 December 2026
+
+- Add `ssr-components corridor` for a nominated charged pair, an aligned-outcome decision and an optional full KMB child. [Component guide](docs/COMPONENTS.md)
+
+- Add `investigate width|quick|zero-batch` for source-bound decisions, raw receipts,
+  peak coverage and deterministic candidate construction. [Task guide](docs/TASK_ENTRY.md)
+- Reprove saved disjoint-involution handles across the JSON round trip. Test CCX, CCZ
+  and CSWAP pairs with adjacent and separated endpoints.
+- Fix sparse product-pattern collisions in the survey. The old integer hash merged
+  singleton replay rows 0 and 61. Recheck older repeat counts before using them.
+
+- `ssr-rat survey` summaries flag a zero-product count measured on fewer than
+  20,000 rows as an upper bound. On a DQI circuit a 64-row census overstated
+  products that never fire about 500 times against 22,016 rows; rare-event
+  gates are not dead gates.
+
 ## 0.5.0 — 6 December 2026
 
 Consolidation release: shared mechanisms move out of one-off research drivers

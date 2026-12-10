@@ -7,11 +7,26 @@ from . import chemistry, supplied
 from .source import K, sha, canonical, fingerprint, operations, profile, word_table
 
 COMMANDS = {'tools', 'context', 'scan', 'construct', 'width', 'loans', 'chemistry-relations', 'inverse-channel',
-            'survey', 'decisions'}
+            'survey', 'decisions', 'investigate'}
 TASKS = ['invsqrt', 'dqi', 'chemistry']
 
 
 def add_commands(sub):
+    workflows = sub.add_parser('investigate', help='run a source-bound decision workflow on a single KMB')
+    modes = workflows.add_subparsers(dest='workflow', required=True)
+    pressure = modes.add_parser('width', help='can direct recolouring or product loans address every peak?')
+    stages = pressure.add_mutually_exclusive_group()
+    stages.add_argument('--invoice-only', action='store_true', help='stop at the width invoice, before the loan scan')
+    stages.add_argument('--width-invoice', help='resume using result.json from a previous width invoice')
+    edits = modes.add_parser('quick', help='can the two quick rules construct a source-bound child?')
+    batch = modes.add_parser('zero-batch', help='build a child from charged gates proved individually inert')
+    batch.add_argument('--task', required=True, choices=TASKS)
+    batch.add_argument('--limit', type=int, default=1024, help='maximum deletions (1..1024), in source order')
+    for mode in (pressure, edits, batch):
+        mode.add_argument('--source', required=True, help='single KMB file')
+        mode.add_argument('--out', required=True, help='fresh directory for decision and stage receipts')
+    edits.add_argument('--task', required=True, choices=TASKS)
+    edits.add_argument('--build-first', action='store_true', help='reprove and materialize the first emitted handle')
     c = sub.add_parser('tools', help='discover task tools and their proof/admission boundaries')
     c.add_argument('--task', choices=TASKS)
     c = sub.add_parser('context', help='inspect a source/family and state task-specific requirements')
@@ -107,6 +122,15 @@ def tools(task=None):
     common.insert(1, dict(command='ssr-rat survey --source SOURCE --out FRESH [--inputs ...] [--outcome zero|SEED]',
                           purpose='per-region static and replayed Toffolis, width, compute-once and free-wire censuses',
                           stage='whole-circuit survey', evidence='static model and local prescreen; never a task gate'))
+    common.insert(0, dict(command='ssr-rat investigate width --source SOURCE --out FRESH',
+                          purpose='compare product loan intervals against every binding peak', stage='structural decision',
+                          evidence='static model; each loan is individual'))
+    common.insert(1, dict(command='ssr-rat investigate quick --task TASK --source SOURCE --out FRESH [--build-first]',
+                          purpose='census and optionally reprove and build the first handle', stage='construction',
+                          evidence='whole-task admission pending for a child'))
+    common.insert(2, dict(command='ssr-rat investigate zero-batch --task TASK --source SOURCE --out FRESH',
+                          purpose='remove certified neutral charged gates in source order in one child',
+                          stage='construction', evidence='initialized-zero rule witnesses; task admission pending'))
     extra = []
     if task in [None, 'dqi']:
         extra.append(dict(command='ssr-rat inverse-channel --source OLD.kmb --candidate NEW.kmb --out RECEIPT.json',
@@ -180,11 +204,8 @@ def handle(rule, source, bound_sha=None, **fields):
 
 def quick(source, max_events):
     from ssr.rules import zero_control_cx, disjoint_involutions
-    k = K.read(str(source))
-    end = len(k.op_types)
-    k.raw._mmap.close()
     bound = sha(source)
-    z = zero_control_cx.scan(Path(source), end, (0,end), max_events, event_kinds=('CCX','CCZ','CSWAP'))
+    z = zero_control_cx.scan_charged(Path(source), max_events)
     pairs = disjoint_involutions.scan(Path(source))
     if z['source_sha256'] != bound or pairs['source_sha256'] != bound or sha(source) != bound:
         raise ValueError('source changed during census')
@@ -303,8 +324,9 @@ def construct(args):
             k.raw._mmap.close()
     else:
         r = quick(source, 1024)
-        expected = [x for x in r['handles'] if x['rule'] == h['rule'] and x['event'] == h['event']]
-        if not expected:
+        # A saved handle has JSON arrays even when its native gate signature was a tuple.
+        event = canonical(h['event'])
+        if not any(x['rule'] == h['rule'] and canonical(x['event']) == event for x in r['handles']):
             raise ValueError('rule obligation is not reproduced by this source')
         if h['rule'] == 'initialized-zero':
             ops = [h['event']['op']]
@@ -416,20 +438,21 @@ def survey_inputs(text):
 
 
 def survey(args):
-    from ssr.survey.survey import survey as run, summary
+    from ssr.survey import engine, survey as driver
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=False)
     try:
         regions = json.loads(Path(args.regions_file).read_text()) if args.regions_file else None
         outcome = 'zero' if args.outcome == 'zero' else int(args.outcome)
-        result = run(args.source, regions=regions, region_count=args.regions, inputs=survey_inputs(args.inputs),
-                     outcome=outcome, products=not args.no_products, width=not args.no_width,
-                     rotation_eps=args.rotation_eps)
+        result = driver.survey(args.source, regions=regions, region_count=args.regions, inputs=survey_inputs(args.inputs),
+                               outcome=outcome, products=not args.no_products, width=not args.no_width,
+                               rotation_eps=args.rotation_eps)
         result['backend_sha256'] = fingerprint()
+        result['backend_sha256'].update({module.__name__: sha(module.__file__) for module in (engine, driver)})
         if args.inputs.startswith('npz:'):
             result['inputs_sha256'] = sha(args.inputs[4:])
         write(out/'survey.json', result)
-        text = summary(result)
+        text = driver.summary(result)
         with (out/'summary.txt').open('x') as f:
             f.write(text + '\n')
         return dict(schema=result['schema'], out=str(out), summary=text.splitlines()[:40])
@@ -453,6 +476,9 @@ def decisions(args):
 
 
 def dispatch(args):
+    if args.command == 'investigate':
+        from ssr.workbench.investigate import run
+        return run(args)
     if args.command == 'survey':
         return survey(args)
     if args.command == 'decisions':

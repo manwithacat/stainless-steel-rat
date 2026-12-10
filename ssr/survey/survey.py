@@ -338,7 +338,8 @@ def survey_kmb(path, *, regions=None, region_count=16, inputs=("random", 256, 0)
                                    quantum_register_qubits=sum(len(q) for q in regs.values())),
         basis=dict(inputs=input_basis, outcome=("zero-draw: every measurement returns 0" if outcome == "zero"
                                                 else f"sampled: one fair outcome per row and measurement, seed {outcome}"),
-                   rows=rows, product_hash="Python hash of the product bitset over all rows (64-bit)",
+                   rows=rows, product_hash=("exact integer bitset" if rows <= E.EXACT_PRODUCT_ROWS else
+                                            "SHA-256 of minimal little-endian product bitset"),
                    regions="caller-supplied" if regions else f"automatic: {len(bounds) - 1} depth-0 cuts, equal static Toffoli-like share"),
         totals=totals, regions=region_rows,
         limits=[
@@ -393,7 +394,22 @@ def _member_line(r):
             f"mean charged {t['replay']['mean_charged_toffolis']:.4f} on {r['basis']['rows']} rows [local prescreen] | "
             f"rotations/shot {t['replay']['mean_zpow']['rotation']:.3f}, T-like/shot {t['replay']['mean_zpow']['t_like']:.3f} | "
             f"width peak {w.get('peak')} over {w.get('peak_operations')} ops [static model] | "
-            f"Toffolis executed {co.get('executed')}, zero-product {co.get('zero_product')}, distinct nonzero {co.get('distinct')} [local prescreen]")
+            f"Toffolis executed {co.get('executed')}, zero-product {co.get('zero_product')}, distinct nonzero {co.get('distinct')} [local prescreen]"
+            + _small_sample_note(r))
+
+
+# Rows below which a zero-product count is flagged: on rare-event circuits (DQI selectors fire on ~1% of shots)
+# 64 rows overstated "dead" products about 500x against a 22,016-row census.
+SMALL_SAMPLE_ROWS = 20000
+
+
+def _small_sample_note(r):
+    co = r["totals"].get("compute_once", {})
+    rows = r["basis"].get("rows") or 0
+    if co.get("zero_product") and rows < SMALL_SAMPLE_ROWS:
+        return (f" | CAUTION: zero-product on {rows} rows is an upper bound on dead products; rare-event gates need "
+                f">= {SMALL_SAMPLE_ROWS} rows from the task's own input distribution before any deletion")
+    return ""
 
 
 def _region_table(r):

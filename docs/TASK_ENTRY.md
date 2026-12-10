@@ -34,6 +34,22 @@ quantum registers are arbitrary. This assumption must match the caller's ABI.
 The zero screen forgets uncertain writes; a null only closes this conservative
 menu. The pair detector currently exposes the first handle per gate kind.
 
+## Decisions on a single circuit
+
+The Rat accepts three questions through one entry point. Each run takes one KMB and owns a fresh output directory.
+
+```sh
+ssr-rat investigate width --source source.kmb --out runs/width-decision
+ssr-rat investigate quick --task dqi --source source.kmb --out runs/quick-decision --build-first
+ssr-rat investigate zero-batch --task invsqrt --source source.kmb --out runs/zero-decision
+```
+
+Read `decision.json` first. It binds the answer to the source SHA-256, gives the next action and lists stage receipts and their hashes. `failure.json` and the exit code distinguish an execution error from a completed search that found zero handles.
+
+- **Width** runs the existing width invoice and product-loan census. It intersects the union of all eligible loan intervals with every operation at the width peak and gives the first uncovered operation. For a large circuit, `--invoice-only` stops before the loan census, with coverage recorded as unknown. Pass `--width-invoice PREVIOUS/width/result.json` in a fresh run to continue. It copies and validates the saved invoice and interval artifact against the source. A lower interval peak suggests direct recolouring. A complete union calls for checking simultaneous loans, phase repayment and construction.
+- **Quick** lists the number of emitted handles under the two quick rules. With `--build-first` it reproves the first handle in scan order and materializes `child.kmb`. This order makes runs reproducible. The census saves up to 64 initialized-zero events and the first charged pair per gate kind.
+- **Zero-batch** builds a single child from the charged CCX, CCZ and CSWAP gates certified inert by the initialized-zero rule. For each deletion the quantum and classical state is identical immediately after the removed operation. Induction preserves the premise used for the next deletion. The census reports total matches and the selected prefix in source order. `--limit N` sets the maximum number of deletions (default 1,024). A source with no matches yields a scoped miss; a constructed child still needs the task gate.
+
 ## Width: distinguish pressure from a retirement proof
 
 `width` scans in bounded chunks and stores full scratch intervals and every
