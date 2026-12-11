@@ -139,3 +139,59 @@ Port provenance: these reusable cores and independent scalar controls come
 from the R pathway's validated component/frame/phase-demand work. They use
 the existing P/QHDL reader and serializer. Study-specific benchmarks,
 competition data and remote controllers remain in the research repository.
+
+## Shared-control Toffoli fanout
+
+`ssr-components fanout --source PARENT.kmb --start A --stop B --out proof.json --emit-child NEW.kmb` finds the first eligible pair in a half-open tile of up to 512 operations. The two plain CCXs share both controls and have distinct targets. The second endpoint is at most 32 positions after the first. The checker admits flat X, CX, CCX and Z, CZ, CCZ or literal Z_POW gates between them. The body preserves both controls and the first target, and has no access to the second target. It may use the updated first target to control a gate or phase. The decision records the local measured comparison and source-index edits. Whole-task admission remains separate.
+
+Check the emitted child with the installed Rat.
+
+```sh
+ssr-rat prove --source PARENT.kmb --child NEW.kmb --receipt proof.json --out FRESH
+```
+
+The proof directory retains the generated Lean theorem, its log and the receipt binding both binaries. The checker reconstructs the full edit and validates the decoded window. [Proof contracts](LEAN.md)
+
+## Initialized CCX product reuse
+
+```sh
+ssr-rat investigate product-value --source PARENT.kmb --expected-sha256 PARENT_SHA256 \
+  --out FRESH --rule reversible
+```
+
+Use `--rule implied-zero` for zeros beyond the reset/last-write baseline. The investigation checks up to 512 replacements in one shared LRAT proof. [Limits and assumptions](LEAN.md)
+
+## Measured window replay
+
+Run `ssr-components replay-measured --source parent.kmb --expected-sha256 HASH --template rule.json --out FRESH` to count placements. Add `--emit-child NEW.kmb` to stream a candidate to a separate file. The evidence directory contains the Lean program, checker log, placement map and decision. A failed proof leaves a failure receipt.
+
+A template contains up to eight named variants. This example moves a measurement through private classical scratch while preserving the original output bit and its phase correction.
+
+```json
+{
+  "schema": "rat-measured-window/1",
+  "extra_records": 1,
+  "variants": [{
+    "name": "copy-measurement",
+    "before": ["HMR q0 b0", "PUSH_CONDITION if b0", "Z q1", "POP_CONDITION"],
+    "after": ["HMR q0 b1", "BIT_STORE0 b0", "PUSH_CONDITION if b1", "BIT_INVERT b0", "Z q1", "POP_CONDITION", "BIT_STORE0 b1"]
+  }]
+}
+```
+
+Number each variant's original qubits and bits densely from zero. Extra record numbers follow its original bits and bind to fresh classical storage above the parent circuit's width. Each side can use up to 512 gates on 24 original wires and 12 original bits. Up to four extra bits are supported. The accepted vocabulary is X, CX, CCX, Z, CZ, CCZ, unconditional HMR, PUSH_CONDITION, POP_CONDITION, BIT_INVERT and BIT_STORE0. Use balanced PUSH/POP blocks for conditional gates.
+
+Lean checks arbitrary incoming quantum bits, sign and original records for all aligned HMR outcomes. The two windows must make the same number of unconditional HMRs, up to 24. PUSH snapshots its guard. Fresh records start at zero and the child must restore them. Placement checks match quantum and classical operands injectively. The emitter verifies the complete child interface, each replacement and every intervening KMB stream. A task-specific gate measures the cost of the resulting circuit.
+
+## Borrow a clean qubit across an interval
+
+`ssr-components compact-interval` takes a compiled KMB and its SHA-256. With no range it scans the six quantum operand streams for the highest wire, then widens the interval to include each enclosing classical guard. Supply `--start FIRST_OP --stop AFTER_LAST_OP` to use a specific half-open range. It finds the highest consecutive physical qubits used only in that range and pairs them with lower, unnamed qubits idle throughout the range. The initialized-state analysis must prove that each lender enters clean, and that each borrower enters and leaves clean. It treats an uncertain write conservatively. A zero finding can depend on the chosen range.
+
+```sh
+ssr-components compact-interval --source PARENT.kmb --expected-sha256 PARENT_SHA \
+  --out decision.json --emit-child NEW.kmb
+```
+
+Omit `--emit-child` for a census. Use `--replay EXISTING.kmb` to check a stored result. Lean checks that swapping the physical coordinates of every operation in the interval preserves the final state and sign when the paired values agree at both ends. The source checker verifies these conditions and excludes named wires, simultaneous uses and external uses of removed wires. The binary checker lifts every rewritten operand to its original physical ID and checks all other bytes. The output records the achieved width, wire pairs and Lean axioms. Run the task verifier separately to price the result.
+
+Add `--segments` to seek one fewer qubit when successive lifetimes of the highest temporary can use different lenders. Each unconditional reset of the temporary closes a lifetime. The decision lists the entry and exit checks, eligible lender count and chosen physical wire for every interval. A single uncovered interval blocks emission. With `--borrow-named`, a named lower qubit can lend its storage only after the analysis establishes its value is zero from arbitrary input. It must stay idle for the entire interval and be restored before its next use. The register interface is preserved.

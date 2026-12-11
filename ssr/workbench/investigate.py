@@ -132,13 +132,65 @@ def zero_batch(source, out, task, limit, digest):
     return result
 
 
+def proven_rewrite(args, source, out, digest):
+    from ssr.proofs.runner import certify
+    from ssr.rules import address_cache, dirty_conjunction, measured_uncompute, product_value
+
+    if args.expected_sha256 and args.expected_sha256 != digest:
+        raise ValueError("source SHA mismatch")
+    build = out / "build"
+    child = build / "child.kmb"
+    receipt = build / "decision.json"
+    if args.workflow == "product-value":
+        record = product_value.build(source, build, args.limit, args.rule, digest)
+    elif args.workflow == "address-cache":
+        record = address_cache.build(source, build, args.limit, args.qubit_cap, args.census_only, getattr(args, "borrow", False))
+        cli.write(receipt, record)
+    elif args.workflow == "measured-uncompute":
+        record = measured_uncompute.build(source, build, args.limit, digest, args.mode, args.census_only, args.max_toggles)
+    else:
+        build.mkdir()
+        match = dirty_conjunction.first_match(source)
+        record = dict(schema="ssr-dirty-conjunction/1", status="scoped_miss", source_sha256=digest)
+        if match:
+            start, wires = match
+            edit = dirty_conjunction.replacement(start, wires)
+            record.update(start=start, status="constructed", static_ccx_removed=1,
+                          materialization=materialize.materialize(source, edit, child))
+        cli.write(receipt, record)
+    result = dict(status=record["status"], receipts=["build/decision.json"], task_admission="NOT_RUN")
+    if args.workflow == "measured-uncompute":
+        result.update(mode=record["mode"], eligible_sites=record["eligible_sites"], scratch=record["scratch"])
+    if args.workflow == "address-cache":
+        result.update(source_qubits=record["source_qubits"], selected_pairs=len(record.get("pairs", [])))
+        if record["status"] == "width_cap":
+            return dict(result, next_action="The proposed circuit exceeds the supplied qubit cap.")
+    if "over_budget" in record:
+        result.update(over_budget=record["over_budget"], max_toggles=record["max_toggles"])
+    if record["status"] == "eligible":
+        return dict(result, next_action="Omit --census-only in a fresh run to build and check the selected sites.")
+    if record["status"] == "scoped_miss":
+        return dict(result, next_action="Choose another rule or source.")
+    proof = certify(source, child, receipt, out / "proof")
+    result.update(status="certified", candidate="build/child.kmb", candidate_sha256=proof["child_sha256"],
+                  scope=proof["scope"], task_admission="PENDING", next_action="Run the target task verifier.")
+    result["static_ccx_removed"] = len(proof["sites"]) if "sites" in proof else 1
+    result["receipts"].append("proof/verified.json")
+    return result
+
+
 def run(args):
     source, out = Path(args.source).resolve(), Path(args.out)
     out.mkdir(parents=True, exist_ok=False)
     digest = None
     try:
         digest = sha(source)
-        if args.workflow == "width":
+        if args.workflow in ("dirty-conjunction", "product-value", "measured-uncompute", "address-cache"):
+            result = proven_rewrite(args, source, out, digest)
+        elif args.workflow == "measured-sweep":
+            from .measured_sweep import sweep
+            result = sweep(args, source, out, digest)
+        elif args.workflow == "width":
             result = width(source, out, args.invoice_only, args.width_invoice)
         elif args.workflow == "zero-batch":
             result = zero_batch(source, out, args.task, args.limit, digest)

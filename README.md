@@ -1,5 +1,11 @@
 # The Stainless Steel Rat
 
+The development checkout includes Lean-backed circuit rewrites. Run
+`ssr-rat investigate product-value --source SOURCE.kmb --out FRESH` to construct
+and certify substitutions. Use `ssr-rat investigate measured-uncompute` to erase
+a temporary AND with one private outcome bit, or `ssr-rat prove` to check a previously constructed
+child. [Lean commands and prior art](docs/LEAN.md)
+
 **Version 0.6.0** adds single-circuit width and rewrite investigations, along with
 a charged-pair check that can emit a proved KMB child. [Component guide](docs/COMPONENTS.md)
 
@@ -21,6 +27,10 @@ the inputs and evidence each command produces. The workbench can compare two
 six-bit inverse leaves, check supplied chemistry words against their targets,
 and identify where qubits might be reused. A candidate for DQI or chemistry
 still needs the caller’s whole-circuit verifier. [Portable task guide](docs/TASK_ENTRY.md)
+
+Use `ssr-rat tools --lean-sources` to find mathematical results by task. With a prepared Tau Ceti checkout, `ssr-rat tools --task dqi --check-upstream-math CHECKOUT` imports the pinned declarations and checks that the 70 DQI power sums uniquely identify an error of weight at most 35. [Lean setup and proof scope](docs/LEAN.md#finding-mathematics-in-mathlib-and-tau-ceti)
+
+For chemistry, `ssr-rat build-loaders` compiles a table of integer rotation words into width-bounded loaders and verifies their decoded action. The chemistry upstream check also proves the matrix identity needed to rotate weights and identity offsets together. [Inputs, proofs and numerical checks](docs/LEAN.md#checking-chemistry-loader-families)
 
 `ssr-rat investigate width --source SOURCE --out FRESH`
 checks which width peaks a product loan could cover. `investigate quick` and

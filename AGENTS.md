@@ -15,6 +15,11 @@ Start with `ssr-rat doctor` and `ssr-components capabilities`, then read
 the invsqrt task loop also needs kickmix, the separate Rust engine and your
 copy of the official task specification. Doctor reports those dependencies.
 
+For a proof-backed edit, use `ssr-rat investigate product-value` or
+`ssr-rat investigate dirty-conjunction`. Use `ssr-rat investigate measured-uncompute`
+for temporary AND erasures with a checked phase repair. Replay a supported construction with
+`ssr-rat prove`. [Proof contracts and prior art](docs/LEAN.md)
+
 For a bounded circuit core, use `ssr-components inspect`, then compare or
 construct a candidate through the documented backend. Reversible, quadratic
 and measured proofs have different contracts; an unsupported/capped proof

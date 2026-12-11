@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stainless-steel-rat"
-version = "0.6.0"
+version = "0.6.1"
 description = "Agent-driven, receipt-bound rewrite tooling for kickmix (KMB) quantum circuits"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -31,6 +31,9 @@ ssr-crosscut = "ssr.crosscut.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["ssr*"]
+
+[tool.setuptools.package-data]
+"ssr.proofs" = ["*.lean"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

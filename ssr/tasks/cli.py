@@ -6,12 +6,71 @@ import json
 from . import chemistry, supplied
 from .source import K, sha, canonical, fingerprint, operations, profile, word_table
 
-COMMANDS = {'tools', 'context', 'scan', 'construct', 'width', 'loans', 'chemistry-relations', 'inverse-channel',
-            'survey', 'decisions', 'investigate'}
+COMMANDS = {'cache-bound', 'tools', 'context', 'scan', 'construct', 'width', 'loans', 'chemistry-relations', 'inverse-channel',
+            'affine-runs', 'survey', 'decisions', 'investigate', 'prove', 'loader-family', 'build-loaders', 'erase-word', 'bilinear-map', 'classical-cut', 'phase-oracle'}
 TASKS = ['invsqrt', 'dqi', 'chemistry']
 
 
 def add_commands(sub):
+    cache_bound = sub.add_parser("cache-bound", help="bound literal reloads or rank-one updates to a linear cache")
+    cache_bound.add_argument("--reads", required=True, help="JSON with literal capacity/reads or a linear-epochs observation model")
+    cache_bound.add_argument("--out", required=True, help="fresh JSON receipt path")
+    affine = sub.add_parser('affine-runs', help='reduce X/CX runs and check each full affine transfer map')
+    affine.add_argument('--source', required=True)
+    affine.add_argument('--out', required=True, help='fresh output directory')
+    affine.add_argument('--expected-sha256')
+    cut = sub.add_parser('classical-cut', help='compare every output of two classical windows on their declared input domain')
+    for flag in ('source', 'child', 'contract', 'out'):
+        cut.add_argument('--' + flag, required=True)
+    oracle = sub.add_parser('phase-oracle', help='compare exact phase and restoration on every public input')
+    for flag in ('source', 'child', 'out'):
+        oracle.add_argument('--' + flag, required=True)
+    erase = sub.add_parser('erase-word', help='synthesize and prove a known small-word cleanup from its table')
+    erase.add_argument('--table', required=True)
+    erase.add_argument('--max-ccx', type=int, default=2)
+    erase.add_argument('--allow-ccz-repair', action='store_true',
+                       help='try one measurement-conditional CCZ before synthesizing a word prefix')
+    erase.add_argument('--out', required=True, help='fresh output directory')
+    mapping = sub.add_parser('bilinear-map', help='decode a bilinear evaluator and check every measured phase')
+    mapping.add_argument('--source', required=True)
+    mapping.add_argument('--ports', required=True, help='source-bound window and ordered physical ports')
+    mapping.add_argument('--out', required=True, help='fresh JSON receipt path')
+    build = sub.add_parser('build-loaders', help='construct a checked bounded-width family from exact rotation words')
+    build.add_argument('--words', required=True, help='NPZ containing the assembled integer angle_words matrix')
+    build.add_argument('--factorization', required=True, help='matching chemistry submission.npz')
+    build.add_argument('--cache-bank', type=lambda mask: int(mask, 0), action='append', default=[],
+                       help='search a prefix-closed product cache for this address bit mask (repeatable)')
+    build.add_argument('--factor-partitions', type=int, default=0, metavar='N',
+                       help='try up to N partitions of the streamed bits to seed disjoint-factor cache searches')
+    build.add_argument('--loan-bank-wire', action='store_true',
+                       help='try one extra cached product by releasing and rebuilding a live bank leaf')
+    build.add_argument('--cache-xor', type=lambda mask: int(mask, 0), action='append', default=[],
+                       help='also try complementing this physical address mask during cache synthesis (repeatable)')
+    build.add_argument('--cache-cx', type=int, nargs=2, metavar=('CONTROL', 'TARGET'),
+                       help='also try one controlled flip of physical address bits after the address translation')
+    build.add_argument('--cache-order', type=lambda value: [int(i) for i in value.split(',')],
+                       help='also try streamed address bits in this physical priority order (comma-separated permutation)')
+    build.add_argument('--cache-nodes', type=int, default=10000,
+                       help='maximum search nodes per bank and order per loader')
+    build.add_argument('--resident-parities', action='store_true', help='compare direct loaders with checked parity-folded mixed products')
+    build.add_argument('--word-bits', type=int, required=True)
+    build.add_argument('--batch-size', type=int, required=True, help='number of word registers per loader')
+    build.add_argument('--out', required=True, help='fresh output directory')
+    build.add_argument('--census-only', action='store_true', help='compute the schedule and resource projection')
+    build.add_argument('--skip-lean', action='store_true',
+                       help='skip the Lean companion-theorem checks (also SSR_SKIP_LEAN=1; automatic when elan is absent); '
+                            'the Python decode of every loader still runs and the receipt records lean: skipped')
+    family = sub.add_parser('loader-family', help='rank width-preserving rewrites on every chemistry loader and assemble proven children')
+    family.add_argument('--source', required=True, help='directory containing angle_k_N.kmb and submission.npz')
+    family.add_argument('--out', required=True, help='fresh evidence and candidate directory')
+    family.add_argument('--limit', type=int, default=128, help='maximum substitutions per loader (1..128)')
+    family.add_argument('--census-only', action='store_true', help='rank opportunities without emitting a family')
+    family.add_argument('--arbitrary-words', action='store_true',
+                        help='with --transition-rows, check the address-only XOR contract for all incoming words')
+    family.add_argument('--transition-rows', type=int, metavar='ROWS',
+                        help='audit the forward and reverse word batches over this many legal addresses')
+    family.add_argument('--prefix-anf', type=int, metavar='ROWS', help='resynthesize on promised addresses 0..ROWS-1 (up to 4096)')
+    family.add_argument('--output-pivot', action='store_true', help='write the deepest prefix-ANF products directly to arbitrary output bits to reduce workspace')
     workflows = sub.add_parser('investigate', help='run a source-bound decision workflow on a single KMB')
     modes = workflows.add_subparsers(dest='workflow', required=True)
     pressure = modes.add_parser('width', help='can direct recolouring or product loans address every peak?')
@@ -22,13 +81,43 @@ def add_commands(sub):
     batch = modes.add_parser('zero-batch', help='build a child from charged gates proved individually inert')
     batch.add_argument('--task', required=True, choices=TASKS)
     batch.add_argument('--limit', type=int, default=1024, help='maximum deletions (1..1024), in source order')
-    for mode in (pressure, edits, batch):
+    dirty = modes.add_parser('dirty-conjunction', help='collapse and prove the first adjacent four-gate dirty conjunction')
+    product = modes.add_parser('product-value', help='build and Lean-check reachable CCX substitutions')
+    product.add_argument('--rule', choices=['reversible', 'implied-zero', 'address-affine'], default='reversible')
+    product.add_argument('--limit', type=int, default=512)
+    cache = modes.add_parser("address-cache", help="retain an address predicate across a later recomputation")
+    cache.add_argument("--borrow", action="store_true", help="find repeated products on arbitrary circuits and borrow an idle zero wire")
+    cache.add_argument("--qubit-cap", type=int, default=128, help="maximum physical width including one extra qubit")
+    cache.add_argument("--limit", type=int, default=128, help="maximum disjoint pairs, 1..128")
+    cache.add_argument("--census-only", action="store_true", help="find pairs without constructing a child")
+    measured = modes.add_parser("measured-uncompute", help="measure a proved conjunction, repair its phase and clear the private record")
+    measured.add_argument("--census-only", action="store_true", help="report eligibility and record availability without constructing a child")
+    measured.add_argument("--mode", choices=["pure", "resident-residual", "affine-residual"], default="pure",
+                          help="choose a pure target, a single resident residual, or an affine combination of other wires")
+    sweep = modes.add_parser("measured-sweep", help="repeat proved erasures and residuals up to a round budget")
+    sweep.add_argument("--max-rounds", type=int, default=8, help="stop after this many nonempty certified batches")
+    sweep.add_argument("--timeout-batch", type=int, default=16, help="on a proof timeout retry at this smaller batch limit; zero stops with the last certified child")
+    sweep.add_argument("--limit", type=int, default=512, help="maximum replacements per batch (1..512)")
+    for mode in (measured, sweep):
+        mode.add_argument("--max-toggles", type=int, default=4, help="affine-residual CX/X budget per side (1..16)")
+    measured.add_argument("--limit", type=int, default=1, help="maximum CCXs to replace (1..512)")
+    for mode in (product, dirty, measured, sweep, cache):
+        mode.add_argument('--expected-sha256', help='require this exact source')
+    proof = sub.add_parser('prove', help='replay a supported construction receipt in Lean')
+    for name in ('source', 'child', 'receipt', 'out'):
+        proof.add_argument('--' + name, required=True)
+    for mode in (pressure, edits, batch, product, dirty, measured, sweep, cache):
         mode.add_argument('--source', required=True, help='single KMB file')
         mode.add_argument('--out', required=True, help='fresh directory for decision and stage receipts')
     edits.add_argument('--task', required=True, choices=TASKS)
     edits.add_argument('--build-first', action='store_true', help='reprove and materialize the first emitted handle')
     c = sub.add_parser('tools', help='discover task tools and their proof/admission boundaries')
     c.add_argument('--task', choices=TASKS)
+    c.add_argument('--lean-sources', action='store_true', help='show pinned mathematical references and the hypotheses to check for this task')
+    c.add_argument('--check-local-math', action='store_true', help='also replay the bundled mathematical specializations in the pinned Lean toolchain')
+    upstream = c.add_mutually_exclusive_group()
+    upstream.add_argument('--check-upstream-math', metavar='TAUCETI_CHECKOUT', help='check imported theorem types and axioms in a prepared, pinned Tau Ceti Lake workspace')
+    upstream.add_argument('--replay-upstream-math', metavar='TAUCETI_CHECKOUT', help='also replay the selected Tau Ceti and Mathlib modules against their imports with leanchecker')
     c = sub.add_parser('context', help='inspect a source/family and state task-specific requirements')
     c.add_argument('--task', required=True, choices=TASKS)
     c.add_argument('--source', required=True)
@@ -103,6 +192,22 @@ def seal(value):
 
 def tools(task=None):
     common = [
+        dict(command='ssr-rat prove --source SOURCE --child CHILD --receipt CONSTRUCTION.json --out FRESH',
+             purpose='recheck product-value, shared-fanout, dirty-conjunction or measured-uncompute edits on decoded bytes',
+             stage='Lean certificate', requires='pinned Lean, plus LRAT-capable CaDiCaL for product-value'),
+        dict(command='ssr-rat investigate address-cache --source SOURCE --out FRESH [--qubit-cap N]',
+             purpose='find equal products in a selection-register circuit and use one clean cache qubit',
+             stage='construct and prove', requires='Lean plus LRAT-capable CaDiCaL'),
+        dict(command='ssr-rat investigate measured-sweep --source SOURCE --out FRESH [--max-rounds N]',
+             purpose='chain certified pure, resident and affine erasures until a miss or an explicit round limit',
+             stage='construct and prove', requires='Lean plus LRAT-capable CaDiCaL'),
+        dict(command='ssr-rat investigate measured-uncompute --source SOURCE --out FRESH [--limit N]',
+             purpose='certify a temporary AND and replace its erasure with HMR and a phase repair',
+             stage='construct and prove', requires='Lean plus LRAT-capable CaDiCaL'),
+        dict(command='ssr-rat investigate product-value --source SOURCE --out FRESH',
+             purpose='find reachable CCX replacements, build and certify the child', stage='construct and prove'),
+        dict(command='ssr-rat investigate dirty-conjunction --source SOURCE --out FRESH',
+             purpose='replace four gates using a restored dirty wire with one CCX', stage='construct and prove'),
         dict(command='ssr-rat context --task TASK --source SOURCE --out CONTEXT.json',
              purpose='source hashes, widths, task objective, dependencies and next commands',
              stage='context', requires='NumPy'),
@@ -131,12 +236,33 @@ def tools(task=None):
     common.insert(2, dict(command='ssr-rat investigate zero-batch --task TASK --source SOURCE --out FRESH',
                           purpose='remove certified neutral charged gates in source order in one child',
                           stage='construction', evidence='initialized-zero rule witnesses; task admission pending'))
+    common.append(dict(command='ssr-rat affine-runs --source CIRCUIT.kmb --out FRESH_DIR',
+                       purpose='reduce X and CX operations within affine runs', stage='construction',
+                       evidence='exact symbolic transfer map of each run; task admission pending'))
+    common.append(dict(command='ssr-rat phase-oracle --source A.kmb --child B.kmb --out FRESH.json',
+                       purpose='compare exact accumulated phases and workspace restoration on every public input',
+                       stage='equivalence check', evidence='all inputs to measurement-free oracles with clean private wires'))
+    common.append(dict(command='ssr-rat classical-cut --source A.kmb --child B.kmb --contract CUT.json --out FRESH.json',
+                       purpose='compare reversible classical regions on every assignment to up to 16 input wires',
+                       stage='equivalence check', evidence='all physical cut outputs at the declared zero-entry conditions'))
+    common.append(dict(command='ssr-rat erase-word --table TABLE.json --out FRESH',
+                       purpose='synthesize a small known-word cleanup using quadratic sign repairs',
+                       stage='component proof', requires='complete address table for the word and any retained bits'))
     extra = []
     if task in [None, 'dqi']:
+        extra.append(dict(command='ssr-rat bilinear-map --source CIRCUIT.kmb --ports PORTS.json --out FRESH.json',
+                          purpose='compare exact evaluator XOR maps, private phases and scratch restoration',
+                          stage='component proof', requires='source-bound interval with ordered wire groups'))
         extra.append(dict(command='ssr-rat inverse-channel --source OLD.kmb --candidate NEW.kmb --out RECEIPT.json',
                           purpose='prove the six-bit initialized inverse and joint three-record channel; price the replacement',
                           stage='component proof', requires='standalone normalized leaves, zero workspace and fixed physical ports'))
     if task in [None, 'chemistry']:
+        extra.append(dict(command='ssr-rat build-loaders --words WORDS.npz --factorization FACTORS.npz --word-bits B --batch-size J --out FRESH',
+                          purpose='build exact XOR loaders from a word table under the 128-qubit cap',
+                          stage='family construction', evidence='decoded XOR, phase and scratch checks precede the task gate'))
+        extra.append(dict(command='ssr-rat loader-family --source DIRECTORY --out FRESH [--prefix-anf ROWS [--output-pivot]] [--census-only]',
+                          purpose='find product edits or synthesize legal-address XOR loaders with fewer Toffolis or scratch qubits',
+                          stage='family construction', evidence='component checks followed by a separate full task verifier'))
         extra.append(dict(command='ssr-rat chemistry-relations --words TABLE.npz --relations RELATIONS.txt --word-bits 7 --out FRESH',
                           purpose='check exact coded delta constraints with int/F/B/G targets',stage='structural proof',
                           evidence='not numerical validity, a rounding feasibility proof, or compiled cost'))
@@ -476,6 +602,33 @@ def decisions(args):
 
 
 def dispatch(args):
+    if args.command == "cache-bound":
+        from ssr.workbench.cache_bound import run
+        return run(args)
+    if args.command == "affine-runs":
+        from .affine_runs import run
+        return run(args)
+    if args.command == 'erase-word':
+        from ssr.workbench.erase_word import run
+        return run(args)
+    if args.command == 'phase-oracle':
+        from ssr.proofs.phase_oracle import run
+        return run(args)
+    if args.command == 'classical-cut':
+        from ssr.proofs.classical_cut import run
+        return run(args)
+    if args.command == 'bilinear-map':
+        from ssr.proofs.bilinear import run
+        return run(args)
+    if args.command == 'build-loaders':
+        from ssr.workbench.word_loaders import run
+        return run(args)
+    if args.command == 'loader-family':
+        from ssr.workbench.loader_family import run
+        return run(args)
+    if args.command == 'prove':
+        from ssr.proofs.runner import certify
+        return certify(args.source, args.child, args.receipt, args.out)
     if args.command == 'investigate':
         from ssr.workbench.investigate import run
         return run(args)
@@ -495,6 +648,13 @@ def dispatch(args):
     if args.command == 'width':
         return width(args)
     if args.command == 'tools':
+        check_local = getattr(args, 'check_local_math', False)
+        upstream = getattr(args, 'check_upstream_math', None)
+        replay = getattr(args, 'replay_upstream_math', None)
+        if getattr(args, 'lean_sources', False) or check_local or upstream or replay:
+            from ssr.proofs.literature import sources
+            return sources(args.task, check_local=check_local, upstream_checkout=upstream or replay,
+                           replay_modules=bool(replay))
         return tools(args.task)
     if args.command == 'context':
         result = context(args)

@@ -20,13 +20,13 @@ from ssr.components.common import sha
 
 
 def scan(path: Path, stop: int, focus: tuple[int, int], max_events: int,
-         cuts=(), event_kinds=None):
+         cuts=(), event_kinds=None, include_register_cuts=False):
     k = K.read(str(path))
     if not 0 <= focus[0] <= focus[1] <= stop <= len(k.op_types):
         raise ValueError("invalid stop/focus")
     input_wires = {qid for _, contents in k.registers
                    for is_qubit, qid, _ in contents if is_qubit}
-    scratch = [q for q in range(k.num_qubits) if q not in input_wires]
+    cut_wires = [q for q in range(k.num_qubits) if include_register_cuts or q not in input_wires]
     zero = [q not in input_wires for q in range(k.num_qubits)]
     origin = ["initial" if z else None for z in zero]
     t = k.op_types
@@ -41,7 +41,7 @@ def scan(path: Path, stop: int, focus: tuple[int, int], max_events: int,
     depth_at_cuts = {}
     for op in range(stop):
         if op in cut_set:
-            zero_at_cuts[str(op)] = [q for q in scratch if zero[q]]
+            zero_at_cuts[str(op)] = [q for q in cut_wires if zero[q]]
             depth_at_cuts[str(op)] = depth
         code = int(t[op])
         if code == K.PUSH_CONDITION:
@@ -140,7 +140,7 @@ def scan(path: Path, stop: int, focus: tuple[int, int], max_events: int,
                 zero[a], origin[a] = False, None
                 counts["unsupported_1q"] += 1
     if stop in cut_set:
-        zero_at_cuts[str(stop)] = [q for q in scratch if zero[q]]
+        zero_at_cuts[str(stop)] = [q for q in cut_wires if zero[q]]
         depth_at_cuts[str(stop)] = depth
     return {"source_sha256": sha(path),
             "num_ops_scanned": stop, "focus": list(focus),

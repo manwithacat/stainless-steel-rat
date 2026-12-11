@@ -34,3 +34,17 @@ Apache-2.0 public vqcc-thembones-milestone-generators toolkit (November 2026).
 The former uses full exact forms instead of upstream probabilistic hashes;
 the latter independently implements the RK7/R65 target definitions. Their
 upstream fitting/rounding code and competition artifacts are not bundled.
+
+The dirty-conjunction rule independently specializes the dirty-predicate
+identity formalized by the Lean-QuantumAlg team, based on Craig Gidney's
+borrowed-wire construction. Upstream sources and revisions are in docs/LEAN.md.
+
+The measured-uncompute rule builds on Craig Gidney's temporary logical AND
+and the project's QHDL single-Toffoli and affine-residual measure-out methods.
+Its Lean branch theorems and source-bound dataflow checks are independently
+implemented for kickmix. See docs/LEAN.md.
+
+The optional GRSDistance.lean application imports the Tau Ceti contributors'
+generalized Reed–Solomon minimum-distance and dual-code theorems and the
+Mathlib community's Hamming-distance results. Both upstream projects use the
+Apache License, Version 2.0. Source revisions and setup are in docs/LEAN.md.

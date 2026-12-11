@@ -8,16 +8,19 @@ import tempfile
 from pathlib import Path
 import sys
 
-from . import formal, measured, quadratic, frame, phase, phase_scan, view, corridor
+from . import formal, measured, quadratic, frame, phase, phase_scan, view, corridor, fanout
 from .common import K, sha
 
 CAPABILITIES = {
     'reversible': 'Exact arbitrary-dirty-entry values and 128-bit phase; <=512 ops. No HMR/reset/guards.',
     'quadratic': 'Exact dense zero-phase quadratic maps; <=2048 ops/256 wires. Comparison, no synthesis.',
     'measured': 'Exact sufficient aligned-outcome instrument proof; <=512 ops/128 variables. Explicit assumptions.',
+    'compact-interval': 'Borrow initialized scratch across a nominated interval to remove top qubits, with Lean and binary replay.',
+    'replay-measured': 'Lean-checked Boolean measurement windows, arbitrary incoming wires, all aligned outcomes; scans and optionally emits a full KMB.',
     'signed_synthesis_api': 'Python API for bounded signed schedules on finite rows. See docs/SIGNED_SYNTHESIS.md.',
     'rewrite': 'Reversible phase folding, conjugation and cancellation; emits a proved component.',
     'phase-scan/phase-construct': 'Source-bound CCX/phase/HMR nomination, transported repayment and exact proof; optional full child.',
+    'fanout': 'Find and check a shared-control CCX rewrite in a bounded tile; optional KMB child.',
     'corridor': 'Decide a nominated charged-pair deletion under aligned HMR outcomes; optional proved KMB child.',
     'frame': 'Nominated CCX/HMR retiming across a disjoint unchanged body; optional full child.',
     'task_admission': 'Separate. Native ssr-rat supports invsqrt; component proofs do not run DQI/chemistry task gates.',
@@ -148,7 +151,7 @@ def publish_receipt(path, result):
         os.link(staged, path)
 
 
-def corridor_decision(args, bound):
+def window_decision(args, bound, decide):
     output = Path(args.out)
     child = Path(args.emit_child) if args.emit_child else None
     if child and (child.exists() or child.resolve() == output.resolve()):
@@ -156,7 +159,7 @@ def corridor_decision(args, bound):
     source = read_program(args.source, args.start, args.stop)
     if args.expected_sha256 and source['sha256'] != args.expected_sha256:
         raise ValueError('source SHA mismatch')
-    result = corridor.decide(source)
+    result = decide(source)
     result['backend_sha256'] = bound
     check_sources(source)
     if child and result['decision'] == 'proved':
@@ -263,6 +266,23 @@ def parser():
     p = argparse.ArgumentParser(prog='ssr-components', description=__doc__)
     sub = p.add_subparsers(dest='command', required=True)
     sub.add_parser('capabilities', help='show tools, limits and separate task-admission scope')
+    c = sub.add_parser('compact-interval', help='reuse clean, idle wires across a half-open interval')
+    c.add_argument('--source', type=Path, required=True)
+    c.add_argument('--borrow-named', action='store_true', help='allow a proved-zero named lender in segment mode')
+    c.add_argument('--segments', action='store_true', help='use successive reset-delimited lifetimes of the top wire')
+    c.add_argument('--start', type=int, help='optional first operation; omit both cuts to locate the top wire')
+    c.add_argument('--stop', type=int, help='optional half-open end of the interval')
+    c.add_argument('--expected-sha256', required=True)
+    c.add_argument('--out', required=True, help='fresh decision JSON path')
+    dest = c.add_mutually_exclusive_group()
+    dest.add_argument('--emit-child', type=Path, help='fresh KMB path')
+    dest.add_argument('--replay', type=Path, help='verify an existing KMB child')
+    c = sub.add_parser('replay-measured', help='check measured gate templates with Lean and replay their literal matches')
+    c.add_argument('--source', required=True)
+    c.add_argument('--expected-sha256', required=True)
+    c.add_argument('--template', required=True)
+    c.add_argument('--out', required=True, help='fresh directory for proof and receipts')
+    c.add_argument('--emit-child', help='fresh KMB path; omit to count placements')
     for command in ('inspect', 'compare', 'rewrite'):
         c = sub.add_parser(command)
         c.add_argument('--source', required=True); c.add_argument('--start', type=int, default=0)
@@ -273,13 +293,15 @@ def parser():
             c.add_argument('--backend', choices=['reversible', 'quadratic', 'measured'], default='reversible')
         if command == 'rewrite':
             c.add_argument('--rule', choices=['phase-fold', 'conjugate', 'cancel'], required=True)
-    c = sub.add_parser('corridor', help='decide a nominated half-open charged-pair deletion')
-    c.add_argument('--source', required=True)
-    c.add_argument('--start', type=int, required=True)
-    c.add_argument('--stop', type=int, required=True)
-    c.add_argument('--expected-sha256')
-    c.add_argument('--out', required=True, help='fresh decision JSON path')
-    c.add_argument('--emit-child', help='optional fresh KMB path, created only for a proved edit')
+    for command, help_text in [('corridor', 'decide a nominated half-open charged-pair deletion'),
+                               ('fanout', 'find the first shared-control rewrite in a half-open tile')]:
+        c = sub.add_parser(command, help=help_text)
+        c.add_argument('--source', required=True)
+        c.add_argument('--start', type=int, required=True)
+        c.add_argument('--stop', type=int, required=True)
+        c.add_argument('--expected-sha256')
+        c.add_argument('--out', required=True, help='fresh decision JSON path')
+        c.add_argument('--emit-child', help='optional fresh KMB path, created only for a proved edit')
     c = sub.add_parser('phase-scan'); c.add_argument('--source', required=True)
     c.add_argument('--limit', type=int, default=8); c.add_argument('--out', required=True)
     c = sub.add_parser('phase-construct'); c.add_argument('--source', required=True)
@@ -299,10 +321,28 @@ def main(argv=None):
             print(json.dumps(CAPABILITIES, indent=2)); return 0
         if args.command not in ('rewrite', 'phase-construct') and Path(args.out).exists():
             raise ValueError('output exists; choose a fresh path')
-        if args.command == 'compare':
+        if args.command == 'compact-interval':
+            from .interval_loan import decide
+            if args.emit_child and Path(args.out).resolve() == args.emit_child.resolve():
+                raise ValueError('decision and child require separate fresh paths')
+            if args.segments:
+                from .segmented_loan import decide as segmented
+                if args.start is not None or args.stop is not None:
+                    raise ValueError('automatic segments cover the whole source; omit start and stop')
+                result = segmented(args.source, args.expected_sha256, args.emit_child, args.replay, args.borrow_named)
+            else:
+                if args.borrow_named:
+                    raise ValueError('--borrow-named needs --segments')
+                result = decide(args.source, args.expected_sha256, args.start, args.stop, args.emit_child, args.replay)
+            write(args.out, result)
+        elif args.command == 'replay-measured':
+            from ssr.proofs.window import replay
+            result = replay(args.source, args.expected_sha256, args.template, args.out, args.emit_child)
+        elif args.command == 'compare':
             result = compare(args); write(args.out, result)
-        elif args.command == 'corridor':
-            result = corridor_decision(args, bound)
+        elif args.command in ('corridor', 'fanout'):
+            decide = corridor.decide if args.command == 'corridor' else fanout.decide
+            result = window_decision(args, bound, decide)
         elif args.command == 'inspect':
             result = read_program(args.source, args.start, args.stop)
             if args.expected_sha256 and result['sha256'] != args.expected_sha256:
@@ -329,7 +369,7 @@ def main(argv=None):
             write(args.out, result)
         if bound != fingerprints():
             raise ValueError('component backend changed during execution')
-        summary = {k:v for k,v in result.items() if k not in ('records', 'proof', 'backend_sha256', 'endpoint', 'endpoint_source', 'endpoint_child')}
+        summary = {k:v for k,v in result.items() if k not in ('schedule', 'records', 'proof', 'backend_sha256', 'endpoint', 'endpoint_source', 'endpoint_child')}
         print(json.dumps(summary, indent=2, allow_nan=False))
         return 0 if result.get('equivalent', True) else 1
     except (ValueError, KeyError, TypeError, OSError) as error:

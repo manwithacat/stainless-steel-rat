@@ -24,9 +24,11 @@ def main():
   output=Path(a.out) if getattr(a,'out',None) else None
   existed=output.exists() if output else False
   try:
-   result=dispatch(a);print(json.dumps(result,indent=2));return 0
+   result=dispatch(a);print(json.dumps(result,indent=2))
+   if a.command in ('classical-cut','phase-oracle') and result['status']!='equivalent':return 1
+   return 0
   except (ValueError,KeyError,TypeError,OSError,ImportError,RuntimeError) as exc:
-   if a.command != 'investigate' and output is not None and not existed and output.is_dir() and not (output/'failure.json').exists():
+   if a.command not in ('investigate','prove') and output is not None and not existed and output.is_dir() and not (output/'failure.json').exists():
     from ssr.tasks.cli import write
     write(output/'failure.json',dict(status='error',error=str(exc),task_admission='NOT_RUN'))
    print(json.dumps({'status':'error','error':str(exc)}));return 2

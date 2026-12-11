@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.1 — 11 December 2026
+
+- Add `ssr-rat build-loaders` (`ssr.workbench.word_loaders`): compile a chemistry table of integer
+  rotation words into width-bounded XOR loaders (prefix ANF, resident parities, cache and bank-loan
+  searches, factor blocks) and decode every loader back against its words. [Lean guide](docs/LEAN.md)
+- Add a Lean-free build mode: `build-loaders --skip-lean` or `SSR_SKIP_LEAN=1` skips the companion-theorem
+  checks; the build also skips them, with a warning, when `elan` is not on PATH. The receipt records
+  `"lean": "skipped"` with the reason. The Python decode acceptance check always runs.
+- Ship the Lean companion sources (`ssr/proofs/*.lean`) as package data so installed wheels find them.
+- Add Lean-backed rewrites (product value, dirty conjunction, measured uncompute, shared fanout,
+  address cache, interval and segmented loans) and their tests. [Lean guide](docs/LEAN.md)
+
 ## 0.6.0 — 10 December 2026
 
 - Add `ssr-components corridor` for a nominated charged pair, an aligned-outcome decision and an optional full KMB child. [Component guide](docs/COMPONENTS.md)
