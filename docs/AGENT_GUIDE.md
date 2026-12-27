@@ -79,3 +79,31 @@ Before a park fit, use `{"type":"rank_liveness","points":64}`. Full affine rank 
 ## What to report
 
 Your query and action decisions and why, each acceptance or rejection, the final current and incumbent SHA, and anything confusing. State the evidence tier: v2 `loss_estimate` is the engine reproduction of the default-salt official schedule/formula, not an official-simulator or hosted result. Legacy stream/local losses keep their original sampled meaning.
+
+## Evolve mode (generator-level search)
+
+`ssr-rat evolve` searches the parameters and source of a *generator* rather than the gates of one circuit. A task
+plugin (a Python file you own, named with `--task-plugin`; the Rat ships none) declares the parameter schema,
+seed genomes, a feature descriptor for islands, two objectives and an ordered evaluator ladder. The contract is in
+the `ssr.evolve.plugin` docstring.
+
+```
+ssr-rat evolve init    --task-plugin PLUGIN.py --out RUN [--seed N] [--config CONFIG.json]
+ssr-rat evolve step    --run RUN [--budget N] [--max-stage NAME] [--scheduler in-process|job-spec]
+ssr-rat evolve propose --run RUN --emit K        # proposal requests in RUN/queue/requests/
+ssr-rat evolve ingest  --run RUN                 # validate RUN/queue/answers/<id>.json
+ssr-rat evolve report  --run RUN [--text]
+```
+
+* A candidate reaches stage k+1 only if it passed stage k. Pass and fail receipts are cached by genome hash and
+  run context; a changed plugin or Rat needs a new run. A stage that raises `NotImplementedError` is recorded as
+  `not_implemented`, not as a failure; `--retry-errors` retries it.
+* Each stage receipt carries the stage's declared evidence tier. Fronts are kept per stage, so a projection is
+  never ranked against a measurement. Genomes with the same objective vector at a stage are one front point.
+* To answer a proposal request, write a new `RUN/queue/answers/<id>.json` with `format`, `request_id`, `proposer`,
+  `rationale` and `params`, `params_delta` or a unified-diff `patch`. Ingest refuses an answer that breaks the
+  schema, the task's constraints or the patch rules, or that does not change the parent, and keeps a receipt either way.
+* `--scheduler job-spec` writes job specifications to `RUN/jobs/specs/` and does not launch them. A job runs
+  `ssr-rat evolve work`, which writes its result to `RUN/jobs/results/`, and the next `step` collects it.
+* `RUN/decisions.jsonl` holds one `ssr-decision/1` row per receipt (`ssr-rat decisions --records ... --summary`).
+

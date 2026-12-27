@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (local; not pushed)
+
+- Add the evolve mode (`ssr.evolve`, `ssr-rat evolve init|step|propose|ingest|report|work`): generator-level
+  search with content-addressed genomes (parameters plus an optional unified-diff patch, lineage kept as
+  events), parameter jitter, categorical and crossover operators, an evaluator ladder of plugin stages with
+  declared cost and evidence tier (pass/fail receipts cached by genome hash in the Rat store), islands keyed
+  by a feature descriptor with a per-stage Pareto front on two objectives, a proposer queue for model-written
+  patches (the harness never calls a model), in-process and job-spec scheduler adapters, and one
+  `ssr-decision/1` row per stage receipt. Task plugins are loaded by path; none ships with the package.
+  [Agent guide](docs/AGENT_GUIDE.md#evolve-mode-generator-level-search)
+
 ## 0.6.1 — 11 December 2026
 
 - Add `ssr-rat build-loaders` (`ssr.workbench.word_loaders`): compile a chemistry table of integer

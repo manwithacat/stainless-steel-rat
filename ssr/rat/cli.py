@@ -18,8 +18,13 @@ for name,field in [('query','request'),('step','action'),('rollback',None)]:
  if field:a.add_argument('--'+field,required=True)
 from ssr.tasks.cli import add_commands, dispatch, COMMANDS
 add_commands(s)
+from ssr.evolve.cli import add_commands as add_evolve_commands
+add_evolve_commands(s)
 def main():
  a=p.parse_args()
+ if a.command=='evolve':
+  from ssr.evolve.cli import main as evolve_main
+  return evolve_main(a)
  if a.command in COMMANDS:
   output=Path(a.out) if getattr(a,'out',None) else None
   existed=output.exists() if output else False
