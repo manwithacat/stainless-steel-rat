@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (local; not pushed)
+## 0.7.0 — 28 December 2026
 
 - Add the evolve mode (`ssr.evolve`, `ssr-rat evolve init|step|propose|ingest|report|work`): generator-level
   search with content-addressed genomes (parameters plus an optional unified-diff patch, lineage kept as
